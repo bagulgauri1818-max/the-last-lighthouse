@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Last Lighthouse</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{overflow:hidden;background:#050a14;font-family:Georgia,serif;color:#fff}
+#start{position:fixed;inset:0;background:radial-gradient(circle at 50% 65%,#1b2f4a 0%,#050a14 65%);display:flex;align-items:center;justify-content:center;z-index:20;text-align:center;padding:24px}
+.box{max-width:520px}
+.small{letter-spacing:4px;font-size:11px;text-transform:uppercase;color:#c9a86a;margin-bottom:18px}
+h1{font-size:46px;font-weight:400;line-height:1.1}
+h1 em{color:#ffd98a}
+p{color:#b8c4d6;line-height:1.8;font-size:15px;margin:22px 0 30px;font-family:Arial,sans-serif}
+button{background:#ffd98a;color:#111;border:0;padding:15px 34px;border-radius:30px;font-weight:700;cursor:pointer;font-size:14px;letter-spacing:1px}
+.hint{margin-top:16px;font-size:12px;color:#7d8aa0;font-family:Arial,sans-serif}
+#story{position:fixed;left:50%;bottom:9%;transform:translateX(-50%);width:min(640px,90%);text-align:center;z-index:10;pointer-events:none;opacity:0;transition:opacity 1.2s}
+#story.show{opacity:1}
+#line{font-size:24px;line-height:1.6;text-shadow:0 2px 20px #000;font-style:italic}
+#dist{position:fixed;top:20px;right:22px;z-index:10;font-family:Arial,sans-serif;font-size:12px;letter-spacing:2px;color:#cbd6e6}
+#title{position:fixed;top:20px;left:22px;z-index:10;font-size:13px;letter-spacing:3px;text-transform:uppercase;color:#e8ddc8}
+#controls{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:11;display:none;gap:10px}
+#controls button{padding:13px 20px;background:rgba(255,255,255,.12);color:#fff;backdrop-filter:blur(8px)}
+@media(max-width:700px){h1{font-size:36px}#line{font-size:19px}#controls{display:flex}}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+<div id="start">
+  <div class="box">
+    <div class="small">A small 3D walk by Gauri</div>
+    <h1>The Last<br><em>Lighthouse</em></h1>
+    <p>It is night. The ocean is dark.<br>Far away, one light is still on.<br><br>Walk towards it. Slowly.</p>
+    <button onclick="enterWorld()">Begin Walking</button>
+    <div class="hint">Laptop: W A S D + Mouse &nbsp;|&nbsp; Phone: Hold Walk button</div>
+  </div>
+</div>
+
+<div id="title">The Last Lighthouse</div>
+<div id="dist"></div>
+<div id="story"><div id="line"></div></div>
+
+<div id="controls">
+  <button id="leftBtn">←</button>
+  <button id="walkBtn">Hold to Walk</button>
+  <button id="rightBtn">→</button>
+</div>
+
+<script>
+let scene,camera,renderer,lightBeam,lighthouseLight;
+let player={x:0,z:42};
+let yaw=0,pitch=0,keys={},started=false,walkTouch=false,turn=0;
+let shown=new Set();
+
+const lines=[
+ {d:38,text:"Some nights, you don't need answers. You just need one light."},
+ {d:30,text:"You have walked through darker days than this."},
+ {d:22,text:"The ocean is loud, but it is not stronger than you."},
+ {d:15,text:"Closer. Someone kept this light on, hoping you would come."},
+ {d:9,text:"Almost there. Breathe. You did not give up."},
+ {d:4,text:"You reached it. The light was never a place. It was you, waiting for yourself."}
+];
+
+function enterWorld(){
+  document.getElementById('start').style.display='none';
+  started=true;
+  if(window.innerWidth>700) document.body.requestPointerLock();
+  showLine("Walk towards the light.");
+}
+
+document.addEventListener('mousemove',e=>{
+  if(!started||document.pointerLockElement!==document.body)return;
+  yaw-=e.movementX*0.002;
+  pitch-=e.movementY*0.0015;
+  pitch=Math.max(-0.35,Math.min(0.35,pitch));
+});
+document.addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);
+document.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+
+function hold(id,on,off){
+  let el=document.getElementById(id);
+  el.addEventListener('touchstart',e=>{e.preventDefault();on()});
+  el.addEventListener('touchend',off);
+  el.addEventListener('mousedown',on);
+  el.addEventListener('mouseup',off);
+}
+hold('walkBtn',()=>walkTouch=true,()=>walkTouch=false);
+hold('leftBtn',()=>turn=1,()=>turn=0);
+hold('rightBtn',()=>turn=-1,()=>turn=0);
+
+function showLine(text){
+  let s=document.getElementById('story');
+  document.getElementById('line').textContent=text;
+  s.classList.add('show');
+  clearTimeout(window._t);
+  window._t=setTimeout(()=>s.classList.remove('show'),5200);
+}
+
+function init(){
+  scene=new THREE.Scene();
+  scene.background=new THREE.Color(0x07111f);
+  scene.fog=new THREE.FogExp2(0x07111f,0.022);
+
+  camera=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,0.1,300);
+  renderer=new THREE.WebGLRenderer({antialias:true});
+  renderer.setSize(innerWidth,innerHeight);
+  document.body.appendChild(renderer.domElement);
+
+  scene.add(new THREE.AmbientLight(0x8899bb,0.45));
+  let moon=new THREE.DirectionalLight(0xbdd3ff,0.55);
+  moon.position.set(-20,30,10);scene.add(moon);
+
+  // ground path / island
+  let ground=new THREE.Mesh(
+    new THREE.CircleGeometry(55,48),
+    new THREE.MeshLambertMaterial({color:0x16251f})
+  );
+  ground.rotation.x=-Math.PI/2;scene.add(ground);
+
+  // ocean
+  let ocean=new THREE.Mesh(
+    new THREE.PlaneGeometry(400,400),
+    new THREE.MeshLambertMaterial({color:0x0a2e4a,transparent:true,opacity:0.92})
+  );
+  ocean.rotation.x=-Math.PI/2;ocean.position.y=-0.25;scene.add(ocean);
+
+  // path stones
+  for(let i=0;i<28;i++){
+    let stone=new THREE.Mesh(
+      new THREE.CircleGeometry(0.7+Math.random()*0.5,10),
+      new THREE.MeshLambertMaterial({color:0x3a4148})
+    );
+    stone.rotation.x=-Math.PI/2;
+    stone.position.set((Math.random()-0.5)*1.6,0.02,40-i*1.55);
+    scene.add(stone);
+  }
+
+  // dark trees
+  for(let i=0;i<42;i++){
+    let x=(Math.random()-0.5)*90;
+    let z=(Math.random()-0.5)*90;
+    if(Math.abs(x)<5) x+= x>0?7:-7;
+    let trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.18,0.3,2.4,6),new THREE.MeshLambertMaterial({color:0x1c130d}));
+    trunk.position.set(x,1.2,z);scene.add(trunk);
+    let top=new THREE.Mesh(new THREE.ConeGeometry(1.5,4.2,8),new THREE.MeshLambertMaterial({color:0x0e2b22}));
+    top.position.set(x,4.2,z);scene.add(top);
+  }
+
+  // rocks
+  for(let i=0;i<24;i++){
+    let r=new THREE.Mesh(new THREE.DodecahedronGeometry(0.5+Math.random()),new THREE.MeshLambertMaterial({color:0x2c333b}));
+    r.position.set((Math.random()-0.5)*80,0.3,(Math.random()-0.5)*80);
+    if(Math.abs(r.position.x)<4)r.position.x+=6;
+    scene.add(r);
+  }
+
+  // lighthouse at 0, -6
+  let tower=new THREE.Mesh(new THREE.CylinderGeometry(1.4,2.1,11,18),new THREE.MeshLambertMaterial({color:0xe8e0d0}));
+  tower.position.set(0,5.5,-6);scene.add(tower);
+
+  let stripe=new THREE.Mesh(new THREE.CylinderGeometry(1.72,1.9,2,18),new THREE.MeshLambertMaterial({color:0x8f2f26}));
+  stripe.position.set(0,6.5,-6);scene.add(stripe);
+
+  let lampRoom=new THREE.Mesh(new THREE.CylinderGeometry(1.15,1.15,1.6,12),new THREE.MeshBasicMaterial({color:0xffd98a}));
+  lampRoom.position.set(0,11.6,-6);scene.add(lampRoom);
+
+  let roof=new THREE.Mesh(new THREE.ConeGeometry(1.6,1.6,12),new THREE.MeshLambertMaterial({color:0x111820}));
+  roof.position.set(0,13.2,-6);scene.add(roof);
+
+  lighthouseLight=new THREE.PointLight(0xffd98a,2.4,55);
+  lighthouseLight.position.set(0,11.6,-6);scene.add(lighthouseLight);
+
+  // rotating beam
+  let beamGeo=new THREE.ConeGeometry(4.5,34,20,1,true);
+  let beamMat=new THREE.MeshBasicMaterial({color:0xffd98a,transparent:true,opacity:0.16,side:THREE.DoubleSide,depthWrite:false});
+  lightBeam=new THREE.Mesh(beamGeo,beamMat);
+  lightBeam.position.set(0,11.6,-6);
+  scene.add(lightBeam);
+
+  // stars
+  let starGeo=new THREE.BufferGeometry();
+  let pos=[];
+  for(let i=0;i<900;i++){
+    pos.push((Math.random()-0.5)*260,25+Math.random()*70,(Math.random()-0.5)*260);
+  }
+  starGeo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  scene.add(new THREE.Points(starGeo,new THREE.PointsMaterial({color:0xffffff,size:0.35})));
+
+  // moon
+  let moonMesh=new THREE.Mesh(new THREE.SphereGeometry(3,20,20),new THREE.MeshBasicMaterial({color:0xf4ecd8}));
+  moonMesh.position.set(-38,34,-70);scene.add(moonMesh);
+
+  animate();
+}
+
+let time=0;
+function animate(){
+  requestAnimationFrame(animate);
+  time+=0.01;
+
+  if(lightBeam){
+    lightBeam.rotation.z=Math.PI/2.15;
+    lightBeam.rotation.y=time*0.45;
+    lightBeam.position.x=Math.sin(time*0.45)*14;
+    lightBeam.position.z=-6+Math.cos(time*0.45)*14;
+  }
+  if(lighthouseLight) lighthouseLight.intensity=2.2+Math.sin(time*2)*0.25;
+
+  if(started){
+    yaw+=turn*0.025;
+    let forward=(keys['w']?1:0)-(keys['s']?1:0)+(walkTouch?1:0);
+    let right=(keys['d']?1:0)-(keys['a']?1:0);
+    let speed=0.11;
+    player.x+=(Math.sin(yaw)*forward+Math.cos(yaw)*right)*speed;
+    player.z+=(-Math.cos(yaw)*forward+Math.sin(yaw)*right)*speed;
+
+    let distFromCenter=Math.sqrt(player.x*player.x+(player.z+6)*(player.z+6));
+    if(distFromCenter<3.2){
+      player.x*=1.01;player.z+=0.08;
+    }
+
+    let d=Math.sqrt(player.x*player.x+(player.z+6)*(player.z+6));
+    document.getElementById('dist').textContent=Math.max(0,Math.round(d))+"m to the light";
+
+    lines.forEach((item,i)=>{
+      if(d<item.d && !shown.has(i)){
+        shown.add(i);
+        showLine(item.text);
+      }
+    });
+  }
+
+  camera.position.set(player.x,2.1+Math.sin(time*2)*0.03,player.z);
+  camera.rotation.set(pitch,yaw,0,'YXZ');
+  renderer.render(scene,camera);
+}
+
+init();
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
