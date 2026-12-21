@@ -29,7 +29,7 @@ button{background:#ffd98a;color:#111;border:0;padding:15px 34px;border-radius:30
 <h1>The Last<br><em>Lighthouse</em></h1>
 <p>It is night. The ocean is dark.<br>Far away, one light is still on.<br><br>Walk towards it. Slowly.</p>
 <button onclick="enterWorld()">Begin Walking</button>
-<div class="hint">Laptop: W A S D + Mouse | Phone: Hold Walk</div>
+<div class="hint">Laptop: W A S D + Drag Mouse | Phone: Hold Walk</div>
 </div></div>
 
 <div id="title">The Last Lighthouse</div><div id="dist"></div>
@@ -50,15 +50,30 @@ const lines=[
 ];
 
 function enterWorld(){
- document.getElementById('start').style.display='none';started=true;
- if(innerWidth>700)document.body.requestPointerLock();
- showLine("Walk towards the light.");
+ document.getElementById('start').style.display='none';
+ started=true;
+ showLine("Walk towards the light. Drag mouse to look around.");
 }
+
+let dragging=false,lastX=0,lastY=0;
+document.addEventListener('mousedown',e=>{dragging=true;lastX=e.clientX;lastY=e.clientY;});
+document.addEventListener('mouseup',()=>dragging=false);
 document.addEventListener('mousemove',e=>{
- if(!started||document.pointerLockElement!==document.body)return;
- yaw-=e.movementX*0.002;pitch-=e.movementY*0.0015;
+ if(!started||!dragging)return;
+ yaw-=(e.clientX-lastX)*0.005;
+ pitch-=(e.clientY-lastY)*0.003;
  pitch=Math.max(-0.35,Math.min(0.35,pitch));
+ lastX=e.clientX;lastY=e.clientY;
 });
+document.addEventListener('touchstart',e=>{
+ lastX=e.touches[0].clientX;lastY=e.touches[0].clientY;
+});
+document.addEventListener('touchmove',e=>{
+ if(!started)return;
+ yaw-=(e.touches[0].clientX-lastX)*0.006;
+ lastX=e.touches[0].clientX;lastY=e.touches[0].clientY;
+});
+
 document.addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);
 document.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
 
@@ -92,36 +107,28 @@ function init(){
  scene=new THREE.Scene();
  scene.background=new THREE.Color(0x0a1626);
  scene.fog=new THREE.FogExp2(0x0a1626,0.016);
-
  camera=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,.1,300);
  renderer=new THREE.WebGLRenderer({antialias:true});
  renderer.setSize(innerWidth,innerHeight);
- renderer.shadowMap.enabled=true;
  document.body.appendChild(renderer.domElement);
 
  scene.add(new THREE.AmbientLight(0x93a7c9,.65));
  let moonLight=new THREE.DirectionalLight(0xc7d8ff,.75);
  moonLight.position.set(-25,35,15);scene.add(moonLight);
+ lantern=new THREE.PointLight(0xffc978,1.15,13);scene.add(lantern);
 
- lantern=new THREE.PointLight(0xffc978,1.15,13);
- scene.add(lantern);
-
- // island
  let ground=new THREE.Mesh(new THREE.CircleGeometry(56,56),
    new THREE.MeshLambertMaterial({color:0x1d3a2c}));
  ground.rotation.x=-Math.PI/2;scene.add(ground);
 
- // sand edge
  let sand=new THREE.Mesh(new THREE.RingGeometry(50,57,56),
    new THREE.MeshLambertMaterial({color:0x8a7a5a}));
  sand.rotation.x=-Math.PI/2;sand.position.y=.015;scene.add(sand);
 
- // ocean
  let ocean=new THREE.Mesh(new THREE.PlaneGeometry(420,420),
    new THREE.MeshLambertMaterial({color:0x0d3a5c,transparent:true,opacity:.95}));
  ocean.rotation.x=-Math.PI/2;ocean.position.y=-.28;scene.add(ocean);
 
- // grass patches
  for(let i=0;i<260;i++){
    let x=(Math.random()-.5)*100,z=(Math.random()-.5)*100;
    if(Math.abs(x)<3.4)continue;
@@ -130,8 +137,135 @@ function init(){
    patch.rotation.x=-Math.PI/2;patch.position.set(x,.02,z);scene.add(patch);
  }
 
- // stone path to lighthouse
  for(let i=0;i<34;i++){
    let stone=new THREE.Mesh(new THREE.CylinderGeometry(.65+Math.random()*.35,.75+Math.random()*.35,.12,9),
      new THREE.MeshLambertMaterial({color:i%2?0x59616b:0x454e59}));
-   stone.position.set((Math.random()-.5)*1.3,.06,41-i*1.
+   stone.position.set((Math.random()-.5)*1.3,.06,41-i*1.38);
+   stone.scale.z=.72;scene.add(stone);
+ }
+
+ for(let i=0;i<58;i++){
+   let x=(Math.random()-.5)*96,z=(Math.random()-.5)*96;
+   if(Math.abs(x)<6||Math.sqrt(x*x+(z+6)*(z+6))<8)continue;
+   makeTree(x,z,.8+Math.random()*.65);
+ }
+
+ for(let i=0;i<30;i++){
+   let x=(Math.random()-.5)*90,z=(Math.random()-.5)*90;
+   if(Math.abs(x)<4)continue;
+   let r=new THREE.Mesh(new THREE.DodecahedronGeometry(.45+Math.random()*.9),
+     new THREE.MeshLambertMaterial({color:0x3d4652}));
+   r.position.set(x,.3,z);scene.add(r);
+ }
+
+ let base=new THREE.Mesh(new THREE.CylinderGeometry(4.4,5.6,1.2,10),
+   new THREE.MeshLambertMaterial({color:0x333d47}));
+ base.position.set(0,.55,-6);scene.add(base);
+
+ let tower=new THREE.Mesh(new THREE.CylinderGeometry(1.35,2.15,11,20),
+   new THREE.MeshLambertMaterial({color:0xe9e1d2}));
+ tower.position.set(0,6.4,-6);scene.add(tower);
+
+ [4.4,8.2].forEach(y=>{
+   let band=new THREE.Mesh(new THREE.CylinderGeometry(1.72,1.88,1.9,20),
+     new THREE.MeshLambertMaterial({color:0x9b3329}));
+   band.position.set(0,y,-6);scene.add(band);
+ });
+
+ let door=new THREE.Mesh(new THREE.BoxGeometry(.95,1.9,.14),
+   new THREE.MeshLambertMaterial({color:0x2a1a12}));
+ door.position.set(0,2,-3.92);scene.add(door);
+
+ [5.2,8.6].forEach(y=>{
+   let win=new THREE.Mesh(new THREE.BoxGeometry(.48,.72,.12),
+     new THREE.MeshBasicMaterial({color:0xffd98a}));
+   win.position.set(0,y,y>7?-4.2:-4.48);scene.add(win);
+ });
+
+ let gallery=new THREE.Mesh(new THREE.CylinderGeometry(1.85,1.85,.28,20),
+   new THREE.MeshLambertMaterial({color:0x1a222d}));
+ gallery.position.set(0,12.05,-6);scene.add(gallery);
+
+ let lamp=new THREE.Mesh(new THREE.CylinderGeometry(1.02,1.02,1.55,14),
+   new THREE.MeshBasicMaterial({color:0xffe2a0}));
+ lamp.position.set(0,12.95,-6);scene.add(lamp);
+
+ let roof=new THREE.Mesh(new THREE.ConeGeometry(1.65,1.7,14),
+   new THREE.MeshLambertMaterial({color:0x141c26}));
+ roof.position.set(0,14.55,-6);scene.add(roof);
+
+ lampLight=new THREE.PointLight(0xffd98a,2.6,60);
+ lampLight.position.set(0,12.95,-6);scene.add(lampLight);
+
+ beamPivot=new THREE.Group();
+ beamPivot.position.set(0,12.95,-6);
+ scene.add(beamPivot);
+
+ function makeBeam(direction){
+   let geo=new THREE.ConeGeometry(4.2,36,24,1,true);
+   geo.translate(0,-18,0);
+   let beam=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({
+     color:0xffd98a,transparent:true,opacity:.13,
+     side:THREE.DoubleSide,depthWrite:false}));
+   beam.rotation.z=direction*Math.PI/2;
+   beamPivot.add(beam);
+ }
+ makeBeam(1);makeBeam(-1);
+
+ let pos=[];
+ for(let i=0;i<1100;i++)pos.push((Math.random()-.5)*280,28+Math.random()*75,(Math.random()-.5)*280);
+ let sg=new THREE.BufferGeometry();
+ sg.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+ scene.add(new THREE.Points(sg,new THREE.PointsMaterial({color:0xffffff,size:.32})));
+
+ let moon=new THREE.Mesh(new THREE.SphereGeometry(3.2,24,24),
+   new THREE.MeshBasicMaterial({color:0xf6eedb}));
+ moon.position.set(-42,36,-78);scene.add(moon);
+
+ for(let i=0;i<70;i++){
+   let f=new THREE.Mesh(new THREE.SphereGeometry(.07,6,6),
+     new THREE.MeshBasicMaterial({color:0xffe59a}));
+   f.position.set((Math.random()-.5)*70,.7+Math.random()*2.4,(Math.random()-.5)*80);
+   f.userData.phase=Math.random()*10;
+   scene.add(f);fireflies.push(f);
+ }
+ animate();
+}
+
+let time=0;
+function animate(){
+ requestAnimationFrame(animate);time+=.01;
+ if(beamPivot)beamPivot.rotation.y=time*.38;
+ if(lampLight)lampLight.intensity=2.5+Math.sin(time*2)*.2;
+ fireflies.forEach(f=>{
+   f.position.y+=Math.sin(time*2+f.userData.phase)*.003;
+   f.position.x+=Math.cos(time+f.userData.phase)*.004;
+ });
+ if(started){
+   yaw+=turn*.025;
+   let forward=(keys['w']?1:0)-(keys['s']?1:0)+(walkTouch?1:0);
+   let right=(keys['d']?1:0)-(keys['a']?1:0);
+   player.x+=(Math.sin(yaw)*forward+Math.cos(yaw)*right)*.11;
+   player.z+=(-Math.cos(yaw)*forward+Math.sin(yaw)*right)*.11;
+   let d=Math.sqrt(player.x*player.x+(player.z+6)*(player.z+6));
+   if(d<4.6)player.z+=.12;
+   document.getElementById('dist').textContent=Math.max(0,Math.round(d))+"m to the light";
+   lines.forEach((item,i)=>{
+     if(d<item.d&&!shown.has(i)){shown.add(i);showLine(item.text);}
+   });
+ }
+ lantern.position.set(player.x,2.3,player.z);
+ camera.position.set(player.x,2.15+Math.sin(time*2)*.025,player.z);
+ camera.rotation.set(pitch,yaw,0,'YXZ');
+ renderer.render(scene,camera);
+}
+
+init();
+addEventListener('resize',()=>{
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
